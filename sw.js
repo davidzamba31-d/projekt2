@@ -24,7 +24,10 @@ const SUBORY = [
 // ---------- Inštalácia a aktualizácia ----------
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERZIA).then((cache) => cache.addAll(SUBORY)));
+  // cache: 'reload' – stiahnuť súbory priamo zo servera, nie z HTTP cache prehliadača
+  // (GitHub Pages ju drží 10 minút), inak by sa do novej verzie uložili staré súbory.
+  event.waitUntil(caches.open(VERZIA).then((cache) =>
+    cache.addAll(SUBORY.map((url) => new Request(url, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
