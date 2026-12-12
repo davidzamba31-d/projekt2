@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Testovacie dáta – Chladnička</title>
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    main { padding-bottom: 32px; }
+    .karta ul { padding-left: 20px; }
+    .akcie { display: grid; gap: 8px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <header class="hlavicka">
+    <h1>Testovacie dáta</h1>
+  </header>
+
+  <main>
+    <section class="karta">
+      <h2>Čo sa vloží</h2>
+      <ul>
+        <li><strong>12 potravín:</strong> 2 po spotrebe, 1 končí dnes, 2 končia zajtra (na test notifikácie), 2 do 3 dní a 5 v poriadku.</li>
+        <li><strong>8 záznamov histórie:</strong> 3 za tento mesiac a 5 za minulý mesiac, aby bolo vidno aj porovnanie mesiacov.</li>
+      </ul>
+      <p>Dátumy sa počítajú od dnešného dňa, takže dáta majú zmysel kedykoľvek ich vložíš.</p>
+      <p><strong>Pozor:</strong> súčasné potraviny a história v tomto zariadení sa vymažú. Nastavenia (notifikácie, farebný režim) ostanú.</p>
+      <div class="akcie">
+        <button type="button" class="tlacidlo plne" id="vlozit">Vložiť testovacie dáta</button>
+        <button type="button" class="tlacidlo" id="vymazat">Iba vymazať potraviny a históriu</button>
+        <a class="tlacidlo text" href="./">Späť do aplikácie</a>
+      </div>
+      <p class="info" id="stav" role="status"></p>
+    </section>
+  </main>
+
+  <script type="module">
+    // Vloží testovacie dáta do rovnakej databázy IndexedDB, akú používa aplikácia (js/db.js).
+    import { DB_NAZOV, DB_VERZIA } from './js/db.js';
+    import { dnesISO, pridajDni, VYSLEDOK } from './js/logic.js';
+
+    const dnes = dnesISO();
+    const o = (dni) => pridajDni(dnes, dni);
+
+    // [názov, kategória, množstvo, dátum spotreby o X dní, pridané pred Y dňami]
+    const POTRAVINY = [
+      ['Šunka',            'Mäso a ryby',       '150 g',  -2, 8],
+      ['Šalát ľadový',     'Ovocie a zelenina', '1 ks',   -1, 6],
+      ['Jogurt biely',     'Mliečne',           '2 ks',    0, 5],
+      ['Mlieko',           'Mliečne',           '1 l',     1, 4],
+      ['Kuracie prsia',    'Mäso a ryby',       '500 g',   1, 1],
+      ['Rožky',            'Pečivo',            '4 ks',    2, 1],
+      ['Rezne zo včera',   'Hotové jedlá',      '2 porcie', 3, 1],
+      ['Syr eidam',        'Mliečne',           '200 g',   8, 3],
+      ['Paradajky',        'Ovocie a zelenina', '6 ks',    6, 2],
+      ['Jablká',           'Ovocie a zelenina', '1 kg',   14, 2],
+      ['Maslo',            'Mliečne',           '250 g',  21, 7],
+      ['Kečup',            'Iné',               null,     60, 20],
+    ];
+
+    // Dátum v aktuálnom mesiaci najviac `dni` dozadu, ale nie pred 1. dňom mesiaca.
+    const zaciatokMesiaca = dnes.slice(0, 8) + '01';
+    const tentoMesiac = (dni) => (o(-dni) < zaciatokMesiaca ? zaciatokMesiaca : o(-dni));
+    // Deň v minulom mesiaci (dni 3–25 existujú v každom mesiaci).
+    const minulyMesiac = (den) => pridajDni(zaciatokMesiaca, -1).slice(0, 8) + String(den).padStart(2, '0');
+
+    const { ZJEDENE, VYHODENE } = VYSLEDOK;
+    // [názov, kategória, výsledok, dátum odstránenia]
+    // Tento mesiac: 2 zjedené, 1 vyhodená (33 %) · minulý: 2 zjedené, 3 vyhodené (60 %) → „lepšie“.
+    const HISTORIA = [
+      ['Smotana',        'Mliečne',           ZJEDENE,  tentoMesiac(0)],
+      ['Chlieb',         'Pečivo',            ZJEDENE,  tentoMesiac(2)],
+      ['Uhorka',         'Ovocie a zelenina', VYHODENE, tentoMesiac(4)],
+      ['Tvaroh',         'Mliečne',           ZJEDENE,  minulyMesiac(3)],
+      ['Saláma',         'Mäso a ryby',       VYHODENE, minulyMesiac(8)],
+      ['Banány',         'Ovocie a zelenina', VYHODENE, minulyMesiac(14)],
+      ['Bageta',         'Pečivo',            ZJEDENE,  minulyMesiac(20)],
+      ['Zvyšok polievky', 'Hotové jedlá',     VYHODENE, minulyMesiac(25)],
+    ];
+
+    function otvor() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAZOV, DB_VERZIA);
+        // Rovnaká štruktúra ako v js/db.js – pre prípad, že aplikácia ešte nebola otvorená.
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          db.createObjectStore('potraviny', { keyPath: 'id', autoIncrement: true });
+          db.createObjectStore('historia', { keyPath: 'id', autoIncrement: true });
+          db.createObjectStore('nastavenia');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function zapis(vlozit) {
+      const db = await otvor();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(['potraviny', 'historia', 'nastavenia'], 'readwrite');
+        const potraviny = tx.objectStore('potraviny');
+        const historia = tx.objectStore('historia');
+        potraviny.clear();
+        historia.clear();
+        // Aby notifikácie o „zajtra“ prišli znova pre nové potraviny.
+        tx.objectStore('nastavenia').delete('poslednaKontrola');
+        if (vlozit) {
+          for (const [nazov, kategoria, mnozstvo, spotreba, pridane] of POTRAVINY) {
+            potraviny.add({ nazov, kategoria, mnozstvo, datumSpotreby: o(spotreba), datumPridania: o(-pridane) });
+          }
+          for (const [nazov, kategoria, vysledok, datumOdstranenia] of HISTORIA) {
+            historia.add({ nazov, kategoria, vysledok, datumOdstranenia });
+          }
+        }
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    }
+
+    const stav = document.getElementById('stav');
+    async function spusti(vlozit) {
+      const otazka = vlozit
+        ? 'Vymazať súčasné potraviny a históriu a vložiť testovacie dáta?'
+        : 'Vymazať všetky potraviny a históriu?';
+      if (!confirm(otazka)) return;
+      try {
+        await zapis(vlozit);
+        stav.style.color = 'var(--ok)';
+        stav.textContent = vlozit
+          ? `Hotovo: vložených ${POTRAVINY.length} potravín a ${HISTORIA.length} záznamov histórie.`
+          : 'Hotovo: potraviny aj história sú vymazané.';
+      } catch (e) {
+        stav.style.color = '';
+        stav.textContent = `Nepodarilo sa: ${e.message}`;
+      }
+    }
+
+    document.getElementById('vlozit').addEventListener('click', () => spusti(true));
+    document.getElementById('vymazat').addEventListener('click', () => spusti(false));
+  </script>
+</body>
+</html>
