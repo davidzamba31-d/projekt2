@@ -4,7 +4,6 @@
 import * as L from './logic.js';
 import * as db from './db.js';
 import * as notif from './notifications.js';
-import * as tema from './tema.js';
 
 const app = document.getElementById('app');
 const nadpis = document.getElementById('nadpis');
@@ -14,6 +13,8 @@ const dialogOdstranit = document.getElementById('dialog-odstranit');
 const toast = document.getElementById('toast');
 
 let vybranaKategoria = null;
+/** Deň, ku ktorému bola obrazovka naposledy vykreslená (kvôli prechodu cez polnoc). */
+let vykreslenyDen = null;
 
 const STAV_UI = {
   [L.STAV.OK]: { trieda: 'ok', text: 'V poriadku', ikona: '✓' },
@@ -69,13 +70,14 @@ function nenajdene() {
 
 async function router() {
   const [, cesta = '', id] = (location.hash || '#/').split('/');
-  const cisloId = id ? Number(id) : null;
+  const cisloId = /^\d+$/.test(id ?? '') ? Number(id) : null;
+  vykreslenyDen = L.dnesISO();
   try {
     switch (cesta) {
       case '': await obrazovkaZoznam(); break;
       case 'pridat': await obrazovkaFormular(null); break;
-      case 'upravit': await obrazovkaFormular(cisloId); break;
-      case 'detail': await obrazovkaDetail(cisloId); break;
+      case 'upravit': await (cisloId == null ? nenajdene() : obrazovkaFormular(cisloId)); break;
+      case 'detail': await (cisloId == null ? nenajdene() : obrazovkaDetail(cisloId)); break;
       case 'statistika': await obrazovkaStatistika(); break;
       case 'nastavenia': await obrazovkaNastavenia(); break;
       default: location.replace('#/'); return;
@@ -123,7 +125,7 @@ async function obrazovkaZoznam() {
     ${poSpotrebe || coskoro ? `
       <div class="suhrn">
         ${poSpotrebe ? `<span class="suhrn-polozka po">${poSpotrebe} po spotrebe</span>` : ''}
-        ${coskoro ? `<span class="suhrn-polozka coskoro">${coskoro} čoskoro expiruje</span>` : ''}
+        ${coskoro ? `<span class="suhrn-polozka coskoro">${coskoro} čoskoro ${coskoro >= 2 && coskoro <= 4 ? 'expirujú' : 'expiruje'}</span>` : ''}
       </div>` : ''}
     <div class="filtre" role="group" aria-label="Filter kategórie">
       ${chip(null, 'Všetky')}
@@ -309,8 +311,8 @@ async function obrazovkaStatistika() {
       <h2>${MESIACE[mesiac - 1]} ${rok}</h2>
       ${akt.spolu ? `
         <div class="cisla">
-          <div class="cislo ok"><strong>${akt.zjedene}</strong><span>zjedených</span></div>
-          <div class="cislo po"><strong>${akt.vyhodene}</strong><span>vyhodených</span></div>
+          <div class="cislo ok"><strong>${akt.zjedene}</strong><span>${L.sklonuj(akt.zjedene, 'zjedená', 'zjedené', 'zjedených')}</span></div>
+          <div class="cislo po"><strong>${akt.vyhodene}</strong><span>${L.sklonuj(akt.vyhodene, 'vyhodená', 'vyhodené', 'vyhodených')}</span></div>
           <div class="cislo"><strong>${akt.percentoVyhodenych} %</strong><span>vyhodených</span></div>
         </div>
         <div class="pruh" role="img" aria-label="${percZjedene} % zjedených, ${akt.percentoVyhodenych} % vyhodených">
@@ -323,7 +325,7 @@ async function obrazovkaStatistika() {
     <section class="karta">
       <h2>${MESIACE[pm.mesiac - 1]} ${pm.rok}</h2>
       <p>${pred.spolu
-        ? `${pred.zjedene} zjedených, ${pred.vyhodene} vyhodených (${pred.percentoVyhodenych} % vyhodených)`
+        ? `${pred.zjedene} ${L.sklonuj(pred.zjedene, 'zjedená', 'zjedené', 'zjedených')}, ${pred.vyhodene} ${L.sklonuj(pred.vyhodene, 'vyhodená', 'vyhodené', 'vyhodených')} (${pred.percentoVyhodenych} % vyhodených)`
         : 'Bez záznamov.'}</p>
     </section>`;
 }
@@ -340,27 +342,7 @@ async function obrazovkaNastavenia() {
     denied: 'Notifikácie sú v prehliadači zablokované. Povoľ ich v nastaveniach stránky a skús znova.',
   }[povolenie] ?? '';
 
-  const aktualnaTema = tema.volba();
-  const moznostiTemy = [
-    [L.TEMY.SVETLY, '☀️', 'Svetlý'],
-    [L.TEMY.TMAVY, '🌙', 'Tmavý'],
-    [L.TEMY.SYSTEM, '📱', 'Podľa zariadenia'],
-  ];
-
   app.innerHTML = `
-    <section class="karta">
-      <fieldset class="vyber-temy">
-        <legend>Farebný režim</legend>
-        <p>Pri voľbe „Podľa zariadenia“ sa aplikácia prispôsobí nastaveniu telefónu.</p>
-        <div class="segmenty">
-          ${moznostiTemy.map(([hodnota, ikona, text]) => `
-            <label>
-              <input type="radio" name="tema" value="${hodnota}" ${aktualnaTema === hodnota ? 'checked' : ''}>
-              <span aria-hidden="true">${ikona}</span>${text}
-            </label>`).join('')}
-        </div>
-      </fieldset>
-    </section>
     <section class="karta">
       <label class="prepinac">
         <span>
@@ -384,9 +366,6 @@ async function obrazovkaNastavenia() {
       <p>Na vyskúšanie aplikácie vloží 12 potravín v rôznych stavoch a históriu za 2 mesiace. Súčasné potraviny a história sa vymažú.</p>
       <a class="tlacidlo" href="testovacie-data.html">Otvoriť testovacie dáta</a>
     </section>`;
-
-  app.querySelectorAll('input[name="tema"]').forEach((radio) =>
-    radio.addEventListener('change', () => tema.nastav(radio.value)));
 
   const prepinac = app.querySelector('#notifikacie');
   const info = app.querySelector('#info-notifikacie');
@@ -425,7 +404,6 @@ tlacidloSpat.addEventListener('click', () => {
   else location.replace('#/');
 });
 
-tema.inicializuj();
 window.addEventListener('hashchange', router);
 router();
 
@@ -437,5 +415,10 @@ if ('serviceWorker' in navigator) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') notif.skontroluj();
+  if (document.visibilityState !== 'visible') return;
+  notif.skontroluj();
+  // Ak medzičasom prešla polnoc, prepočítaj stavy a „ešte X dní“.
+  // Formulár sa neprekresľuje, aby sa nestratili rozpísané údaje.
+  const cesta = (location.hash || '#/').split('/')[1] ?? '';
+  if (vykreslenyDen !== L.dnesISO() && cesta !== 'pridat' && cesta !== 'upravit') router();
 });
