@@ -56,6 +56,11 @@ npm test
 node --test
 ```
 
+## Testovacie dáta
+
+Na predvedenie aplikácie otvor `testovacie-data.html` (napr. `https://davidzamba31-d.github.io/projekt/testovacie-data.html`)
+a klikni **Vložiť testovacie dáta**. Vloží sa 12 potravín v rôznych stavoch a 8 záznamov histórie
+za tento a minulý mesiac. Pôvodné potraviny a história v zariadení sa pritom vymažú.
 ## Štruktúra projektu
 
 ```
