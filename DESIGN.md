@@ -135,7 +135,7 @@ O povolenie sa žiada až po zapnutí prepínača v nastaveniach, nie pri štart
 
 ## 7. Offline režim a aktualizácie
 
-- Pri inštalácii service worker uloží všetky súbory aplikácie do cache s názvom podľa konštanty `VERZIA` (aktuálne `chladnicka-v2`).
+- Pri inštalácii service worker uloží všetky súbory aplikácie do cache s názvom podľa konštanty `VERZIA` (aktuálne `chladnicka-v3`).
 - Požiadavky sa obsluhujú stratégiou **cache first**: najprv cache, potom sieť. Navigácia bez internetu vráti `index.html`.
 - **Aktualizácia:** po zmene súborov sa zvýši konštanta `VERZIA` v `sw.js`. Prehliadač nainštaluje nový service worker, ktorý pri aktivácii zmaže starú cache.
 

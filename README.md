@@ -79,7 +79,7 @@ za tento a minulý mesiac. Pôvodné potraviny a história v zariadení sa prito
 
 ## Aktualizácia aplikácie
 
-Pri zmene ľubovoľného súboru zvýš konštantu `VERZIA` v `sw.js` (napr. `chladnicka-v3`). Inak budú mať nainštalované aplikácie stále starú verziu z cache.
+Pri zmene ľubovoľného súboru zvýš konštantu `VERZIA` v `sw.js` (napr. `chladnicka-v4`). Inak budú mať nainštalované aplikácie stále starú verziu z cache.
 
 ## Technológie
 
