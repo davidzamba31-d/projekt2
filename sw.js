@@ -16,6 +16,7 @@ const SUBORY = [
   './js/logic.js',
   './js/db.js',
   './js/notifications.js',
+  './js/tema.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
